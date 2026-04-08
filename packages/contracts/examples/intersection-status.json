@@ -1,0 +1,14 @@
+{
+  "intersection_id": "ICN-0042",
+  "timestamp": "2026-04-08T11:45:00Z",
+  "controller_mode": "mock",
+  "current_phase": "NS_THROUGH",
+  "detectors": [
+    {
+      "id": "D1-NB",
+      "lane": "NB-through-1",
+      "occupied": true,
+      "volume": 7
+    }
+  ]
+}

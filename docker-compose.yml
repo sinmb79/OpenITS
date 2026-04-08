@@ -1,0 +1,87 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: openits-postgres
+    environment:
+      POSTGRES_DB: openits
+      POSTGRES_USER: openits
+      POSTGRES_PASSWORD: openits
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/docker/postgres/init:/docker-entrypoint-initdb.d:ro
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: openits-mosquitto
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./infra/docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  server:
+    build:
+      context: ./apps/server
+    container_name: openits-server
+    environment:
+      OPENITS_APP_NAME: OpenITS Server
+      OPENITS_API_HOST: 0.0.0.0
+      OPENITS_API_PORT: 8000
+      OPENITS_DATABASE_URL: postgresql+psycopg://openits:openits@postgres:5432/openits
+      OPENITS_MQTT_HOST: mosquitto
+      OPENITS_MQTT_PORT: 1883
+      OPENITS_CITY_ID: seoul-demo
+      OPENITS_COMMAND_API_KEY: openits-phase0a-dev-key
+      OPENITS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      OPENITS_OPERATOR_CERTIFICATES: '[{"operator_id":"tmc-chief","role":"admin","fingerprint":"CERT-001"}]'
+    ports:
+      - "8010:8000"
+    depends_on:
+      - postgres
+      - mosquitto
+    volumes:
+      - ./apps/server:/workspace
+    command: >
+      sh -c "pip install -e . &&
+             uvicorn openits_server.main:app --host 0.0.0.0 --port 8000 --reload"
+
+  edge-emulator:
+    build:
+      context: ./apps/edge-emulator
+    container_name: openits-edge-emulator
+    environment:
+      OPENITS_CITY_ID: seoul-demo
+      OPENITS_INTERSECTION_ID: ICN-0042
+      OPENITS_MQTT_HOST: mosquitto
+      OPENITS_MQTT_PORT: 1883
+      OPENITS_EMULATOR_ONESHOT: 0
+    depends_on:
+      - mosquitto
+    volumes:
+      - ./apps/edge-emulator:/workspace
+    command: >
+      sh -c "pip install -e . &&
+             python -m openits_edge_emulator.main"
+
+  dashboard:
+    build:
+      context: ./apps/dashboard
+    container_name: openits-dashboard
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8010
+      NEXT_PUBLIC_COMMAND_API_KEY: openits-phase0a-dev-key
+      NEXT_PUBLIC_MAP_CENTER_LAT: 37.5665
+      NEXT_PUBLIC_MAP_CENTER_LNG: 126.9780
+    ports:
+      - "3000:3000"
+    depends_on:
+      - server
+    volumes:
+      - ./apps/dashboard:/app
+    command: >
+      sh -c "npm install && npm run dev"
+
+volumes:
+  postgres_data:
